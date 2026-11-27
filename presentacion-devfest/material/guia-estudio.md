@@ -1,6 +1,6 @@
 # Guía de estudio: Gemma, Android y una biblioteca personal offline
 
-**Para el ponente · revisión del 26 de noviembre de 2026.** La guía explica cómo una biblioteca Android combina búsqueda semántica con EmbeddingGemma 2, function calling con Gemma 4 y fichas A2UI cuya estructura propone Gemma y que el renderer oficial de AndroidX muestra en Compose. El recorrido de lectura parte de los fundamentos, presenta el entorno de ejecución y después desarrolla cada capacidad.
+**Para el ponente · revisión del 27 de noviembre de 2026.** La guía explica cómo una biblioteca Android combina búsqueda semántica con EmbeddingGemma 2, function calling con Gemma 4 y fichas A2UI mostradas por el renderer oficial de AndroidX en Compose. Gemma propone las interfaces de confirmación; los resultados de búsqueda usan una estructura A2UI determinista construida y validada por la app.
 
 La app ya contiene estas integraciones, pero su presencia en el código no demuestra la fiabilidad del recorrido completo. Existe una evaluación exploratoria de embeddings en el dispositivo; las pruebas y sus límites se reúnen en la sección 10. Los ejemplos numéricos que no proceden de esa evaluación se identifican como ilustrativos.
 
@@ -10,11 +10,11 @@ Una persona usa una aplicación Android para encontrar libros y organizar su lis
 
 1. **EmbeddingGemma** transforma textos en vectores útiles para comparar significado.
 2. **Gemma 4**, mediante function calling, propone una llamada a una función que la app ha declarado.
-3. **A2UI** permite describir la interfaz: Gemma genera componentes JSON, la app los valida y añade los sobres del protocolo, y AndroidX los renderiza en Compose.
+3. **A2UI** permite describir la interfaz: Gemma genera componentes JSON para confirmaciones; la app genera el listado de búsqueda, valida los mensajes y añade los sobres del protocolo; AndroidX los renderiza en Compose.
 4. **LiteRT-LM** ofrece mecanismos para ejecutar modelos compatibles localmente.
 5. **Android** ejecuta el proceso de la app y administra acceso a memoria, archivos y hardware.
 
-Son **dos modelos y un protocolo**: EmbeddingGemma representa textos; Gemma 4 propone herramientas y estructuras de interfaz; A2UI describe cómo intercambiar esa interfaz. LiteRT-LM ejecuta los modelos y la app conserva el control de los datos y de las acciones.
+Son **dos modelos y un protocolo**: EmbeddingGemma representa textos y ordena resultados por significado; Gemma 4 propone herramientas y estructuras de interfaz de confirmación; A2UI describe cómo intercambiar esa interfaz. LiteRT-LM ejecuta los modelos y la app conserva el control de los datos y de las acciones.
 
 Ejemplo conductor: buscar «una novela sobre viajes en el tiempo», seleccionar un libro, pedir «márcalo como pendiente», revisar la propuesta y confirmar. Buscar y proponer son operaciones distintas; la escritura ocurre después de la confirmación.
 
@@ -25,7 +25,7 @@ Ejemplo conductor: buscar «una novela sobre viajes en el tiempo», seleccionar 
 | Aplicación: modelos | Archivos de Gemma 4 y EmbeddingGemma en almacenamiento privado, cargados para inferencia. |
 | Aplicación: ejecución | LiteRT-LM sobre LiteRT coordina los modelos y el backend. |
 | Aplicación: lógica y datos | ViewModels y repositorios coordinan peticiones, validan propuestas y guardan libros y vectores en SQLite. |
-| Aplicación: interfaz | Gemma propone componentes; el host valida y prepara mensajes A2UI; el renderer AndroidX dibuja controles Compose. |
+| Aplicación: interfaz | Gemma propone componentes para confirmaciones; el host construye listados de búsqueda y valida/prepara mensajes A2UI; el renderer AndroidX dibuja controles Compose. |
 | Sistema operativo | Android administra procesos, permisos, memoria, archivos y acceso a controladores. |
 | Hardware | CPU, GPU y otros aceleradores compatibles ejecutan los cálculos; RAM y almacenamiento alojan datos. |
 
@@ -250,20 +250,16 @@ Una respuesta textual puede ser incómoda para seleccionar un libro o confirmar 
 
 Este es un flujo conceptual: el esquema y los mensajes exactos deben verificarse para la versión del renderer. [Conceptos y mensajes de A2UI](https://a2ui.org/concepts/messages/).
 
-### 7.3 Flujo generativo implementado para la biblioteca
+### 7.3 Flujos implementados para la biblioteca
 
-La app ya solicita a **Gemma 4** la estructura de interfaz en todos sus recorridos A2UI: alta de libro, cambio de lectura, resultados de búsqueda del asistente y respuestas generales. El modelo produce un objeto JSON con una lista plana `components`; cada componente tiene un ID y referencias a otros IDs. Puede organizar `Column`, `Card`, `Text` y `Button`.
+La app usa dos productores de superficies A2UI según el riesgo y la complejidad del recorrido:
 
-El proceso concreto es:
+1. **Alta o cambio de lectura:** Gemma 4 E2B produce un objeto JSON con una lista plana `components`. El host prepara un `SurfaceContract`, solicita el JSON y valida tipos, propiedades, IDs únicos, alcance desde `root`, ausencia de ciclos, textos exactos y acciones autorizadas. Los botones de confirmar/cancelar llegan al ViewModel; solo la confirmación escribe en SQLite.
+2. **Búsqueda desde el asistente:** Gemma 4 E2B usa function calling para solicitar `search_library(query)`. La app pasa la consulta a EmbeddingGemma 2, que calcula similitud semántica entre la consulta y los libros locales. Con los resultados ordenados, la app construye un árbol A2UI fijo y válido: una `Column` raíz y hasta cinco `Card`, cada una con `Text` para título, autor, sinopsis y estado. No pide a Gemma que genere ese árbol visual.
 
-1. El host prepara un `SurfaceContract` con textos y eventos permitidos. Para resultados de búsqueda, los datos proceden de SQLite; para un alta, proceden de la propuesta que el usuario aún debe revisar.
-2. `generateA2ui` pide a Gemma el JSON mediante salida estructurada. Configura un máximo de 8192 tokens de salida: es un límite solicitado, no una longitud garantizada ni la ventana de contexto del modelo.
-3. El host valida tipos y propiedades, IDs únicos, alcance desde `root`, ausencia de ciclos y referencias compartidas, límites de tamaño y profundidad, textos exactos y acciones autorizadas. Los botones deben llevar las etiquetas esperadas.
-4. La app añade los sobres locales `createSurface` y `updateComponents`, con `version: "0.9"` y el catálogo básico `v0_9` usado en el código.
-5. `A2uiMessageParser` y el procesador del runtime AndroidX interpretan los mensajes; Material `A2uiSurface` muestra los componentes nativos.
-6. El interceptor de acciones devuelve confirmar/cancelar al ViewModel. Solo la confirmación de la operación escribe en SQLite.
+En ambos casos, la app añade los sobres locales `createSurface` y `updateComponents`, con `version: "v0.9"` y el catálogo básico `v0_9` usado en el código. `A2uiMessageParser` y el procesador AndroidX interpretan los mensajes; Material `A2uiSurface` muestra los componentes nativos.
 
-El host **no construye una ficha determinista de reemplazo** si la propuesta es inválida: muestra un error y no ejecuta la escritura. Sí construye el contrato, los sobres y la lógica de control. Por eso la estructura visual es generativa mientras las capacidades y datos permitidos están delimitados por la aplicación. La validación preserva los textos del contrato; no demuestra que una respuesta general o una propuesta de libro sea verdadera.
+Separar estos recorridos evita que un modelo pequeño tenga que crear un JSON de listado largo, una fuente de errores estructurales y latencia. La interfaz de resultados sigue siendo A2UI, pero sus datos, cantidad máxima y topología están bajo control determinista de la app. La validación de una interfaz no demuestra por sí sola que una propuesta de libro sea verdadera.
 
 La integración local no implementa transporte ni eventos serializados ni el modelo de datos actualizable del protocolo completo. [Generación](../../app/src/main/java/com/sdkecuador/litertaiedge/data/InferenceRepository.kt) · [Contrato](../../app/src/main/java/com/sdkecuador/litertaiedge/ui/SurfaceContract.kt) · [Validación y renderer](../../app/src/main/java/com/sdkecuador/litertaiedge/ui/ActionSurface.kt).
 
@@ -347,7 +343,11 @@ Esta actualización se contrastó con el código actual: asistente con altas y b
 
 Las pruebas instrumentadas de interfaz actuales contienen fixtures de JSON para comprobar confirmación, cancelación y rechazo de componentes, propiedades, referencias, textos o eventos incorrectos. Un fixture prueba el host y el renderizado, no que Gemma genere la propuesta correcta. Los resultados antiguos del renderer anterior tampoco validan automáticamente la nueva integración. [Pruebas de interfaz](../../app/src/androidTest/java/com/sdkecuador/litertaiedge/ui/ActionSurfaceTest.kt).
 
-### 10.4 Evaluación pendiente
+### 10.4 Comprobación del asistente el 27 de noviembre
+
+En un Samsung SM-F776B conectado por ADB se instaló la versión de depuración, se cargó Gemma 4 E2B en CPU y se confirmó que EmbeddingGemma estaba instalado. La instrucción «Busca libros de historias de amor en mi biblioteca» produjo una llamada de búsqueda (`search=true`) en aproximadamente 2,36 s. EmbeddingGemma ordenó los libros por similitud y A2UI mostró cinco tarjetas al recorrer la lista, sin guardar ni duplicar libros. Esta comprobación acredita el recorrido específico; no es un benchmark de calidad, memoria o batería.
+
+### 10.5 Evaluación pendiente
 
 Comparar la búsqueda semántica con búsqueda por título o palabras; las acciones por lenguaje con controles convencionales; y A2UI con una ficha Compose fija. Elegir según calidad en español, compatibilidad, latencia y memoria, no solo por novedad. Evaluar llamadas correctas, ambiguas e inválidas; altas sin autor o sinopsis; confirmación por botón y por texto; cancelación; búsquedas con biblioteca vacía y con modelos ausentes; y generación real de las cuatro clases de interfaz. Medir latencia de interpretación, embeddings y generación de interfaz, además del uso offline. Probar también JSON truncado o inválido y dictado con pausas.
 
