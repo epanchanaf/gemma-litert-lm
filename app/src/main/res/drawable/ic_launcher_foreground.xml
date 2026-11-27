@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- An open book, with a gold spark for the local assistant. -->
+    <path android:fillColor="#F5F5E9"
+        android:pathData="M29,38 C37,36 46,38 53,43 L53,72 C46,67 37,65 29,67 Z" />
+    <path android:fillColor="#D9E9DF"
+        android:pathData="M55,43 C61,39 68,37 76,38 L76,67 C68,65 61,67 55,72 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#214F4B" android:strokeWidth="1.5" android:strokeLineCap="round"
+        android:pathData="M34,45 C39,44 45,46 49,48 M34,51 C39,50 45,52 49,54 M34,57 C39,56 45,58 49,60 M59,48 C63,46 68,44 72,45 M59,54 C63,52 68,50 72,51 M59,60 C63,58 68,56 72,57" />
+    <path android:fillColor="#EBCB8C"
+        android:pathData="M72,27 C72.8,31.2 74.8,33.2 79,34 C74.8,34.8 72.8,36.8 72,41 C71.2,36.8 69.2,34.8 65,34 C69.2,33.2 71.2,31.2 72,27 Z" />
+</vector>

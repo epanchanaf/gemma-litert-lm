@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "android-app-architecture": {
+      "source": "epanchanaf/android-architecture-skills",
+      "commit": "ebfebb6da5bda0767b20f671a8dbb154d7aa2fc0",
+      "sourceType": "github",
+      "skillPath": "skills/android-app-architecture/SKILL.md",
+      "computedHash": "5c54189c21e722a2387b159f1cf950423702b468d21d358dab828b1a536f30e1"
+    }
+  }
+}
