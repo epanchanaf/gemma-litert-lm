@@ -54,9 +54,8 @@ class AssistantViewModel(private val inference: InferenceRepository, private val
                             semantic.search(result.searchQuery, all).mapNotNull { byId[it] }
                         }
                     }
-                    val contract = searchContract(books.take(10))
-                    mutable.update { it.copy(processingStage = "Generando la interfaz A2UI de los resultados…") }
-                    val ui = inference.proposeSurface(contract, "mostrar resultados de búsqueda de libros")
+                    mutable.update { it.copy(processingStage = "Preparando los resultados con A2UI…") }
+                    val ui = searchResultsSurface(books)
                     mutable.update { it.copy(busy = false, turns = it.turns + ChatTurn(false, "Resultados para: ${result.searchQuery}", a2ui = ui)) }
                     return@launch
                 }

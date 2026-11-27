@@ -2,10 +2,12 @@ package com.sdkecuador.litertaiedge
 
 import com.sdkecuador.litertaiedge.data.NewBookProposal
 import com.sdkecuador.litertaiedge.data.BookActionProposal
+import com.sdkecuador.litertaiedge.data.Book
 import com.sdkecuador.litertaiedge.data.cosine
 import com.google.ai.edge.litertlm.ToolManager
 import com.google.ai.edge.litertlm.tool
 import com.google.gson.JsonObject
+import com.sdkecuador.litertaiedge.ui.searchContract
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -74,5 +76,21 @@ class LibraryAiTest {
         val badStatus = NewBookProposal()
         badStatus.propose_new_book("Título", "", "", "delete")
         assertNull(badStatus.proposal)
+    }
+    @Test fun searchSurfaceIncludesAtMostFiveBooks() {
+        val books = listOf(
+            Book(1, "Primero", "Autor 1", "Sinopsis 1", false),
+            Book(2, "Segundo", "Autor 2", "Sinopsis 2", false),
+            Book(3, "Tercero", "Autor 3", "Sinopsis 3", false),
+            Book(4, "Cuarto", "Autor 4", "Sinopsis 4", false),
+            Book(5, "Quinto", "Autor 5", "Sinopsis 5", false),
+            Book(6, "Sexto", "Autor 6", "Sinopsis 6", false),
+        )
+
+        val contract = searchContract(books)
+
+        assertTrue(contract.texts.contains("Título: Primero"))
+        assertTrue(contract.texts.contains("Título: Quinto"))
+        assertFalse(contract.texts.contains("Título: Sexto"))
     }
 }

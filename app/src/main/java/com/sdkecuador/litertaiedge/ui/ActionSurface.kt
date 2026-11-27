@@ -5,6 +5,8 @@ import androidx.a2ui.compose.ui.A2uiMessageProcessor
 import androidx.a2ui.model.processor.A2uiActionInterceptor
 import androidx.a2ui.model.processor.processInput
 import androidx.a2ui.model.protocol.A2uiEventAction
+import androidx.a2ui.model.protocol.A2uiClientErrorMessage
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,14 +29,14 @@ import org.json.JSONObject
 
 private const val BASIC_CATALOG_ID = "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"
 
-/** Gemma owns the component tree; the host only validates and adds protocol envelopes. */
+/** Validates a component tree and wraps it in A2UI protocol envelopes. */
 internal fun generatedSurface(json: String, contract: SurfaceContract = SurfaceContract()): List<String> {
     require(json.length <= 64000) { "La interfaz excede el tamaño permitido" }
     val proposal = JSONObject(json)
     require(proposal.keys().asSequence().toSet() == setOf("components"))
     val messages = listOf(
-        JSONObject().put("version", "0.9").put("createSurface", JSONObject().put("surfaceId", "book_confirmation").put("catalogId", BASIC_CATALOG_ID)).toString(),
-        JSONObject().put("version", "0.9").put("updateComponents", JSONObject().put("surfaceId", "book_confirmation").put("components", proposal.getJSONArray("components"))).toString(),
+        JSONObject().put("version", "v0.9").put("createSurface", JSONObject().put("surfaceId", "book_confirmation").put("catalogId", BASIC_CATALOG_ID)).toString(),
+        JSONObject().put("version", "v0.9").put("updateComponents", JSONObject().put("surfaceId", "book_confirmation").put("components", proposal.getJSONArray("components"))).toString(),
     )
     val nodes = parseSurface(messages)
     val events = nodes.values.mapNotNull { it.action.takeIf(String::isNotEmpty) }
@@ -47,6 +49,9 @@ internal fun generatedSurface(json: String, contract: SurfaceContract = SurfaceC
     val texts = nodes.values.filter { it.kind == "Text" }.map { it.text }.toSet()
     require(texts.containsAll(contract.texts)) { "Faltan datos de la propuesta" }
     if (contract.texts.isNotEmpty()) require(contract.texts.containsAll(texts)) { "La interfaz contiene datos no autorizados" }
+    // Check the real protocol too, so an incompatible envelope cannot become an empty card.
+    val parser = A2uiMessageParser()
+    messages.forEach { parser.parse(it) }
     return messages
 }
 
@@ -61,7 +66,7 @@ internal data class SurfaceNode(val kind: String, val text: String = "", val chi
 internal fun parseSurface(messages: List<String>): Map<String, SurfaceNode> {
     require(messages.size == 2)
     val create = JSONObject(messages[0]); val update = JSONObject(messages[1])
-    require(create.optString("version") == "0.9" && update.optString("version") == "0.9")
+    require(create.optString("version") == "v0.9" && update.optString("version") == "v0.9")
     val surface = create.getJSONObject("createSurface")
     require(surface.getString("surfaceId") == "book_confirmation")
     require(surface.getString("catalogId") == BASIC_CATALOG_ID)
@@ -137,6 +142,11 @@ private fun OfficialA2uiSurface(
 
     LaunchedEffect(processor) {
         launch(Dispatchers.Default) { processor.collectMessages() }
+        launch {
+            processor.outboundEvents.collect { event ->
+                if (event is A2uiClientErrorMessage) Log.e("AssistantInference", "A2UI renderer: ${event.message}")
+            }
+        }
     }
     LaunchedEffect(processor, messages) {
         messages.forEach { processor.processInput(parser, it) }
@@ -147,4 +157,3 @@ private fun OfficialA2uiSurface(
         }
     }
 }
-
